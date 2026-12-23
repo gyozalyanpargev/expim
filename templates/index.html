@@ -77,8 +77,7 @@
   <h1>EXPIM · Аналитика</h1>
   <div class="tabs">
     <button class="tab-btn active" data-tab="analytics" type="button">Аналитика</button>
-    <button class="tab-btn" data-tab="purchases" type="button">Поступления</button>
-    <button class="tab-btn" data-tab="sales" type="button">Продажи</button>
+    <button class="tab-btn" data-tab="sales" type="button">Операции</button>
     <button class="tab-btn" data-tab="journal" type="button">Журнал</button>
   </div>
   <form class="filter" method="get" action="/">
@@ -140,39 +139,11 @@
         </div>
 
         <div class="card" style="flex:1 1 0">
-          <h3>Продажи (детализация FIFO)</h3>
-          <div class="scroll">
-            <table>
-              <thead><tr>
-                <th>Дата</th>
-                <th>Площадка</th>
-                <th>Товар</th>
-                <th class="num">Кол</th>
-                <th class="num">Цена</th>
-                <th class="num" title="Выручка = Кол × Цена">Выручка</th>
-                <th class="num" title="Себестоимость = FIFO (Σ кол × цена партии)">Себест.</th>
-                <th class="num" title="Расходы = Комиссия + Логистика + Реклама">Расходы</th>
-                <th class="num" title="Прибыль = Выручка − Себест. − Расходы">Прибыль</th>
-              </tr></thead>
-              <tbody>
-              {% for s in data.sales %}
-                {% set r = s.qty * s.unit_price %}
-                {% set p = r - s.cost - s.expenses %}
-                <tr>
-                  <td>{{ s.date }}</td>
-                  <td><span class="badge {{ s.marketplace }}">{{ s.marketplace|upper }}</span></td>
-                  <td>{{ products.get(s.product_id, s.product_id) }}</td>
-                  <td class="num">{{ s.qty }}</td>
-                  <td class="num">{{ "%.0f"|format(s.unit_price) }} ₽</td>
-                  <td class="num">{{ "%.0f"|format(r) }} ₽</td>
-                  <td class="num">{{ "%.0f"|format(s.cost) }} ₽</td>
-                  <td class="num">{{ "%.0f"|format(s.expenses) }} ₽</td>
-                  <td class="num {{ 'pos' if p>=0 else 'neg' }}">{{ "%.0f"|format(p) }} ₽</td>
-                </tr>
-              {% endfor %}
-              </tbody>
-            </table>
+          <h3>Детализация FIFO и финансовых показателей</h3>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px">
+            Себестоимость списывается из самых ранних партий. Расходы привязаны к конкретной продаже.
           </div>
+          <div id="analyticsDetails" style="font-size:12px;line-height:1.7;overflow:auto;flex:1 1 auto;min-height:0"></div>
         </div>
       </div>
 
@@ -203,51 +174,19 @@
             </table>
           </div>
         </div>
-      </div>
-    </div>
 
-    <div style="font-size:11px;color:var(--muted);padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;flex:0 0 auto">
-      <b style="color:var(--text)">Формулы:</b>
-      Выручка = Кол × Цена;
-      Себестоимость (FIFO) = Σ(Кол × Цена партии);
-      Расходы = Комиссия + Логистика + Реклама;
-      Прибыль = Выручка − Себест. − Расходы;
-      Маржа = Прибыль / Выручка × 100;
-      Остаток = Σ(qty_remaining партий);
-      Стоимость остатка = Σ(qty_remaining × unit_cost).
-    </div>
-  </section>
-
-  <section class="tab-panel" id="tab-purchases">
-    <div class="split">
-      <div class="card">
-        <h3>Все поступления</h3>
-        <div class="scroll">
-          <table>
-            <thead><tr>
-              <th>Дата</th><th>Товар</th>
-              <th class="num">Кол-во</th>
-              <th class="num" title="Цена закупки за 1 шт">Цена закупки</th>
-              <th class="num" title="Сумма = Кол-во × Цена закупки">Сумма</th>
-            </tr></thead>
-            <tbody id="purchasesBody"></tbody>
-          </table>
+        <div class="card" style="flex:1 1 0;background:var(--panel2);border:1px solid var(--accent);border-radius:10px;padding:10px">
+          <h3 style="color:var(--accent)">Формулы</h3>
+          <div style="font-size:11px;color:var(--muted);line-height:1.7;overflow:auto">
+            Выручка = Кол × Цена;<br>
+            Себестоимость (FIFO) = Σ(Кол × Цена партии);<br>
+            Расходы = Комиссия + Логистика + Реклама;<br>
+            Прибыль = Выручка − Себест. − Расходы;<br>
+            Маржа = Прибыль / Выручка × 100;<br>
+            Остаток = Σ(qty_remaining партий);<br>
+            Стоимость остатка = Σ(qty_remaining × unit_cost).
+          </div>
         </div>
-      </div>
-      <div class="card" style="flex:0 0 auto">
-        <h3>Оформить поступление</h3>
-        <form id="purchaseForm">
-          <div class="form-row">
-            <select name="product_id">{% for pid, name in products.items() %}<option value="{{ pid }}">{{ name }}</option>{% endfor %}</select>
-            <input type="date" name="date" value="2024-12-08">
-          </div>
-          <div class="form-row">
-            <input type="number" name="qty" placeholder="Кол-во" min="1" value="1">
-            <input type="number" name="unit_cost" placeholder="Цена закупки" min="0" step="0.01" value="700">
-          </div>
-          <button class="btn" type="submit">Оформить поступление</button>
-        </form>
-        <div id="purchaseMsg" style="margin-top:8px;font-size:12px"></div>
       </div>
     </div>
   </section>
@@ -270,6 +209,7 @@
           </table>
         </div>
       </div>
+
       <div class="card" style="flex:0 0 auto">
         <h3>Оформить продажу</h3>
         <form id="saleForm">
@@ -290,6 +230,39 @@
           <button class="btn" type="submit">Оформить продажу</button>
         </form>
         <div id="saleMsg" style="margin-top:8px;font-size:12px"></div>
+      </div>
+    </div>
+
+    <div class="split" style="margin-top:10px">
+      <div class="card">
+        <h3>Все поступления</h3>
+        <div class="scroll">
+          <table>
+            <thead><tr>
+              <th>Дата</th><th>Товар</th>
+              <th class="num">Кол-во</th>
+              <th class="num" title="Цена закупки за 1 шт">Цена закупки</th>
+              <th class="num" title="Сумма = Кол-во × Цена закупки">Сумма</th>
+            </tr></thead>
+            <tbody id="purchasesBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="flex:0 0 auto">
+        <h3>Оформить поступление</h3>
+        <form id="purchaseForm">
+          <div class="form-row">
+            <select name="product_id">{% for pid, name in products.items() %}<option value="{{ pid }}">{{ name }}</option>{% endfor %}</select>
+            <input type="date" name="date" value="2024-12-08">
+          </div>
+          <div class="form-row">
+            <input type="number" name="qty" placeholder="Кол-во" min="1" value="1">
+            <input type="number" name="unit_cost" placeholder="Цена закупки" min="0" step="0.01" value="700">
+          </div>
+          <button class="btn" type="submit">Оформить поступление</button>
+        </form>
+        <div id="purchaseMsg" style="margin-top:8px;font-size:12px"></div>
       </div>
     </div>
   </section>
@@ -320,6 +293,27 @@
 <script>
 const PRODUCTS = {{ products | tojson }};
 function fmt(v){ return (Math.round(v*100)/100).toLocaleString("ru-RU") + " ₽"; }
+
+async function renderAnalyticsDetails() {
+  const r = await fetch("/api/dashboard");
+  const d = await r.json();
+  const el = document.getElementById("analyticsDetails");
+  if (!el) return;
+  if (!d.sales || !d.sales.length) { el.innerHTML = '<div class="empty">Продаж нет</div>'; return; }
+  el.innerHTML = d.sales.map(s => {
+    const rev = s.qty * s.unit_price;
+    const profit = rev - s.cost - s.expenses;
+    const margin = rev ? (profit / rev * 100).toFixed(2) : "0.00";
+    const prod = PRODUCTS[s.product_id] || s.product_id;
+    const mp = s.marketplace.toUpperCase();
+    return `<div style="margin-bottom:4px">
+      <b>${s.date}</b> · ${prod} · ${mp}:
+      выручка ${fmt(rev)} − FIFO ${fmt(s.cost)} − расходы ${fmt(s.expenses)} =
+      <b class="${profit >= 0 ? 'pos' : 'neg'}">${fmt(profit)}</b>
+      <span style="color:var(--muted)">(${margin}%)</span>
+    </div>`;
+  }).join("");
+}
 
 async function loadPurchasesTable() {
   const r = await fetch("/api/purchases");
@@ -388,8 +382,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
     const tab = btn.dataset.tab;
     document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
     document.getElementById("tab-" + tab).classList.add("active");
-    if (tab === "purchases") loadPurchasesTable();
-    if (tab === "sales") loadSalesTable();
+    if (tab === "sales") { loadSalesTable(); loadPurchasesTable(); }
     if (tab === "journal") loadJournal();
   };
 });
@@ -436,6 +429,7 @@ document.getElementById("resetBtn").onclick = async () => {
 loadPurchasesTable();
 loadSalesTable();
 loadJournal();
+renderAnalyticsDetails();
 </script>
 </body>
 </html>
