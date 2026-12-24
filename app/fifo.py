@@ -9,6 +9,9 @@ from .models import (
 )
 
 
+VALID_MARKETPLACES = ("ozon", "wb")
+
+
 class FifoError(Exception):
     def __init__(self, msg: str, code: int = 400):
         self.msg = msg
@@ -36,16 +39,20 @@ def consume_fifo(db: Session, product_id: int, qty: int) -> list[tuple[int, int,
     ).scalars().all()
 
     need = qty
-    details: list[tuple[int, int, float]] = []
+    plan: list[tuple[FifoLayer, int]] = []
     for layer in layers:
         if need <= 0:
             break
         take = min(layer.qty_remaining, need)
-        layer.qty_remaining -= take
+        plan.append((layer, take))
         need -= take
-        details.append((layer.purchase_id, take, layer.unit_cost))
     if need > 0:
         raise FifoError(f"Недостаточно остатка для списания (не хватает {need} ед.)", 409)
+
+    details: list[tuple[int, int, float]] = []
+    for layer, take in plan:
+        layer.qty_remaining -= take
+        details.append((layer.purchase_id, take, layer.unit_cost))
     return details
 
 
@@ -54,6 +61,12 @@ def add_sale(db: Session, product_id: int, marketplace: str, date: str,
              commission: float = 0.0, logistics: float = 0.0, advertising: float = 0.0) -> Sale:
     if qty <= 0:
         raise FifoError("Количество должно быть > 0")
+    if unit_price < 0:
+        raise FifoError("Цена продажи не может быть отрицательной")
+    if commission < 0 or logistics < 0 or advertising < 0:
+        raise FifoError("Расходы (комиссия, логистика, реклама) не могут быть отрицательными")
+    if marketplace not in VALID_MARKETPLACES:
+        raise FifoError(f"Некорректный маркетплейс '{marketplace}' (допустимы: {', '.join(VALID_MARKETPLACES)})")
     details = consume_fifo(db, product_id, qty)
     s = Sale(product_id=product_id, marketplace=marketplace, date=date, qty=qty, unit_price=unit_price)
     db.add(s)

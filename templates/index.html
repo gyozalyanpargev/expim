@@ -316,6 +316,14 @@
 <script>
 const PRODUCTS = {{ products | tojson }};
 function fmt(v){ return (Math.round(v*100)/100).toLocaleString("ru-RU") + " ₽"; }
+function escapeHtml(v){
+  return String(v ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  })[ch]);
+}
+function mpBadgeClass(mp){
+  return (mp === "ozon" || mp === "wb") ? mp : "";
+}
 
 async function renderAnalyticsDetails() {
   const r = await fetch("/api/dashboard");
@@ -327,10 +335,10 @@ async function renderAnalyticsDetails() {
     const rev = s.qty * s.unit_price;
     const profit = rev - s.cost - s.expenses;
     const margin = rev ? (profit / rev * 100).toFixed(2) : "0.00";
-    const prod = PRODUCTS[s.product_id] || s.product_id;
-    const mp = s.marketplace.toUpperCase();
+    const prod = escapeHtml(PRODUCTS[s.product_id] || s.product_id);
+    const mp = escapeHtml(String(s.marketplace ?? "").toUpperCase());
     return `<div style="margin-bottom:4px">
-      <b>${s.date}</b> · ${prod} · ${mp}:
+      <b>${escapeHtml(s.date)}</b> · ${prod} · ${mp}:
       выручка ${fmt(rev)} − FIFO ${fmt(s.cost)} − расходы ${fmt(s.expenses)} =
       <b class="${profit >= 0 ? 'pos' : 'neg'}">${fmt(profit)}</b>
       <span style="color:var(--muted)">(${margin}%)</span>
@@ -344,9 +352,9 @@ async function loadPurchasesTable() {
   const body = document.getElementById("purchasesBody");
   body.innerHTML = rows.length ? rows.map(p => `
     <tr>
-      <td>${p.date}</td>
-      <td>${PRODUCTS[p.product_id] || p.product_id}</td>
-      <td class="num">${p.qty}</td>
+      <td>${escapeHtml(p.date)}</td>
+      <td>${escapeHtml(PRODUCTS[p.product_id] || p.product_id)}</td>
+      <td class="num">${escapeHtml(p.qty)}</td>
       <td class="num">${fmt(p.unit_cost)}</td>
       <td class="num">${fmt(p.total)}</td>
     </tr>`).join("")
@@ -360,11 +368,12 @@ async function loadSalesTable() {
   body.innerHTML = d.sales.length ? d.sales.map(s => {
     const rev = s.qty * s.unit_price;
     const prof = rev - s.cost - s.expenses;
+    const mpClass = mpBadgeClass(s.marketplace);
     return `<tr>
-      <td>${s.date}</td>
-      <td><span class="badge ${s.marketplace}">${s.marketplace.toUpperCase()}</span></td>
-      <td>${PRODUCTS[s.product_id] || s.product_id}</td>
-      <td class="num">${s.qty}</td>
+      <td>${escapeHtml(s.date)}</td>
+      <td><span class="badge ${mpClass}">${escapeHtml(String(s.marketplace ?? "").toUpperCase())}</span></td>
+      <td>${escapeHtml(PRODUCTS[s.product_id] || s.product_id)}</td>
+      <td class="num">${escapeHtml(s.qty)}</td>
       <td class="num">${fmt(s.unit_price)}</td>
       <td class="num">${fmt(rev)}</td>
       <td class="num">${fmt(s.cost)}</td>
@@ -382,18 +391,18 @@ async function loadJournal() {
     ? '<span class="badge" style="color:#4f9cf9">Приход</span>'
     : '<span class="badge" style="color:#3fb950">Продажа</span>';
   const mpLbl = x => x.marketplace
-    ? `<span class="badge ${x.marketplace}">${x.marketplace.toUpperCase()}</span>`
+    ? `<span class="badge ${mpBadgeClass(x.marketplace)}">${escapeHtml(String(x.marketplace).toUpperCase())}</span>`
     : '<span class="muted">—</span>';
   document.getElementById("journalBody").innerHTML = rows.length
     ? rows.map(x => `<tr>
-        <td>${x.date}</td>
+        <td>${escapeHtml(x.date)}</td>
         <td>${typeLbl(x)}</td>
         <td>${mpLbl(x)}</td>
-        <td>${PRODUCTS[x.product_id] || x.product_id}</td>
-        <td class="num">${x.qty}</td>
+        <td>${escapeHtml(PRODUCTS[x.product_id] || x.product_id)}</td>
+        <td class="num">${escapeHtml(x.qty)}</td>
         <td class="num">${fmt(x.price)}</td>
         <td class="num">${fmt(x.total)}</td>
-        <td style="font-size:11px;color:var(--muted)">${x.details}</td>
+        <td style="font-size:11px;color:var(--muted)">${escapeHtml(x.details)}</td>
       </tr>`).join("")
     : '<tr><td colspan="8"><div class="empty">Операций нет</div></td></tr>';
 }

@@ -10,7 +10,8 @@ if str(BASE_DIR) not in sys.path:
 from fastapi import FastAPI, Request, Depends, Form
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, event
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker, Session
 
 from app.models import Base, Product
@@ -19,15 +20,16 @@ from app import fifo, seed as seed_mod
 DB_PATH = BASE_DIR / "expim.db"
 TEMPLATES_DIR = BASE_DIR / "templates"
 
-print("=== DEBUG ===")
-print("BASE_DIR:", BASE_DIR)
-print("TEMPLATES_DIR:", TEMPLATES_DIR)
-print("TEMPLATES EXISTS:", TEMPLATES_DIR.exists())
-print("INDEX EXISTS:", (TEMPLATES_DIR / "index.html").exists())
-print("FILES:", [f.name for f in TEMPLATES_DIR.glob("*")] if TEMPLATES_DIR.exists() else "NO DIR")
-print("=== END ===")
-
 engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False})
+
+
+@event.listens_for(engine, "connect")
+def _set_sqlite_pragma(dbapi_connection, _connection_record):
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
+
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 Base.metadata.create_all(engine)
 
@@ -75,6 +77,9 @@ def add_purchase(product_id: int = Form(...), date: str = Form(...),
     except fifo.FifoError as e:
         db.rollback()
         return JSONResponse({"error": e.msg}, status_code=e.code)
+    except IntegrityError as e:
+        db.rollback()
+        return JSONResponse({"error": f"Ошибка целостности данных: {e.orig}"}, status_code=400)
 
 
 @app.post("/api/sales")
@@ -91,11 +96,14 @@ def add_sale(product_id: int = Form(...), marketplace: str = Form(...),
     except fifo.FifoError as e:
         db.rollback()
         return JSONResponse({"error": e.msg}, status_code=e.code)
+    except IntegrityError as e:
+        db.rollback()
+        return JSONResponse({"error": f"Ошибка целостности данных: {e.orig}"}, status_code=400)
 
 @app.post("/api/reset")
 def reset_to_tz(db: Session = Depends(get_db)):
     """Полный сброс к эталонным данным из ТЗ (одной транзакцией)."""
-    from app.models import Purchase, Sale, Expense, FifoLayer, SaleCostDetail
+    from app.models import MarketplaceSku, Purchase, Sale, Expense, FifoLayer, SaleCostDetail
     from sqlalchemy import delete
 
     try:
@@ -104,11 +112,10 @@ def reset_to_tz(db: Session = Depends(get_db)):
         db.execute(delete(FifoLayer))
         db.execute(delete(Sale))
         db.execute(delete(Purchase))
+        db.execute(delete(MarketplaceSku))
         db.execute(delete(Product))
-        db.commit()
 
-        seed_mod.seed(db)   # создаёт товары, поступления, продажи из ТЗ
-        db.commit()
+        seed_mod.seed(db)   # создаёт товары, поступления, продажи из ТЗ и делает commit
         return {"ok": True, "message": "База сброшена к эталонным данным ТЗ"}
     except Exception as e:
         db.rollback()

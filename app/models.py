@@ -22,6 +22,7 @@ class MarketplaceSku(Base):
     __tablename__ = "marketplace_skus"
     __table_args__ = (
         UniqueConstraint("marketplace", "marketplace_sku", name="uq_marketplace_sku"),
+        CheckConstraint("marketplace IN ('ozon', 'wb')", name="ck_marketplace_sku_mp"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
@@ -49,6 +50,7 @@ class Sale(Base):
     __table_args__ = (
         CheckConstraint("qty > 0", name="ck_sale_qty"),
         CheckConstraint("unit_price >= 0", name="ck_sale_price"),
+        CheckConstraint("marketplace IN ('ozon', 'wb')", name="ck_sale_marketplace"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
@@ -61,6 +63,11 @@ class Sale(Base):
 class Expense(Base):
     """Расходы, привязанные к продаже (по ТЗ)."""
     __tablename__ = "expenses"
+    __table_args__ = (
+        CheckConstraint("commission >= 0", name="ck_expense_commission"),
+        CheckConstraint("logistics >= 0", name="ck_expense_logistics"),
+        CheckConstraint("advertising >= 0", name="ck_expense_advertising"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"))
     commission: Mapped[float] = mapped_column(Float, default=0.0)
@@ -84,6 +91,9 @@ class FifoLayer(Base):
 class SaleCostDetail(Base):
     """Детализация: какая партия FIFO ушла в какую продажу."""
     __tablename__ = "sale_cost_details"
+    __table_args__ = (
+        CheckConstraint("qty > 0", name="ck_sale_cost_qty"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"))
     purchase_id: Mapped[int] = mapped_column(ForeignKey("purchases.id"))
